@@ -2,9 +2,11 @@
 
 # FinPeak: A Dual-Head Framework with an Opportunity-Risk-Aware Protocol for Financial Peak–Valley Forecasting
 
-**Wangzhi Yu**, **Peng Zhu**, **Kerun Zhu**, **Junsong Yuan**, **Dawei Cheng\***
+**Wangzhi Yu**<sup>1</sup>, **Peng Zhu**<sup>2</sup>, **Kerun Zhu**<sup>1</sup>, **Junsong Yuan**<sup>1</sup>, **Dawei Cheng**<sup>1,∗</sup>
 
-School of Computer Science and Technology, Tongji University, Shanghai, China
+<sup>1</sup> School of Computer Science and Technology, Tongji University, Shanghai, China<br>
+<sup>2</sup> School of Computing and Artificial Intelligence, Shanghai Lixin University of Accounting and Finance, Shanghai, China<br>
+<sup>∗</sup> Corresponding author
 
 [![Venue](https://img.shields.io/badge/AAAI--27-Accepted%20(13.2%25)-b31b1b.svg)](https://aaai.org/)
 [![Track](https://img.shields.io/badge/Track-Main%20Technical-2E4F73.svg)](https://aaai.org/)
@@ -16,9 +18,7 @@ School of Computer Science and Technology, Tongji University, Shanghai, China
 
 ---
 
-> **📢 Release Notice**  
-> 🎉 **FinPeak** has been accepted to **AAAI 2027** (Main Technical Track, acceptance rate **13.2%**)!  
-> We are currently organizing and cleaning the full reproducible codebase. The complete training, evaluation, and backtesting implementation will be released in this repository soon. Thank you for your patience and interest!
+> **FinPeak** has been accepted to **AAAI 2027** (Main Technical Track, 13.2% acceptance rate). We are preparing the training, evaluation, and backtesting code for release in this repository.
 
 ---
 
@@ -26,26 +26,28 @@ School of Computer Science and Technology, Tongji University, Shanghai, China
 
 Financial time series forecasting is a fundamental and challenging task, and existing methods largely fall into two categories, stock price movement or trend forecasting and stock price return forecasting. However, both categories compress the entire holding window into a single label or endpoint value, and thus ignore the two quantities that matter most, namely the intra-window peak and valley. The intra-window peak is the largest upside a position can realize; the intra-window valley is the deepest drawdown the account must survive. Jointly forecasting both quantities is therefore especially important for controlling opportunity and risk at the moment of stock selection. We propose **FinPeak**, a dual-head framework, to address the above peak–valley forecasting problem.
 
-1. **Financial Peak–Valley Forecasting (FPVF) task:** We propose a new task that jointly forecasts the intra-window peak and valley as paired targets, carrying both the opportunity and the risk of the holding window.
-2. **Dual-head Transformer forecaster:** We apply a shared Transformer encoder to a dual-head MLP framework, generating the peak and valley scores for the largest upside and the deepest drawdown, respectively.
-3. **Opportunity-risk-aware protocol:** We propose an explicit pre-entry protocol—comprising peak neutralization, a valley penalty, and a valley filter—that converts the two scores into the final equal-weight TopK portfolio.
+(i) We propose a new task named **Financial Peak–Valley Forecasting (FPVF)**, which jointly forecasts the intra-window peak and valley as paired targets, thus carrying both the opportunity and the risk of the holding window.
 
-On both Chinese and US stock markets (**CSI300**, **NASDAQ100**, and **CSI500**), experiments show that FPVF supports more effective stock selection than traditional movement, trend, and return forecasting, and that FinPeak improves return and risk-adjusted performance over strong forecasting baselines across markets.
+(ii) We apply a **Transformer encoder** to a dual-head framework, generating the peak and valley scores for the largest upside and the deepest drawdown, respectively.
+
+(iii) We propose an **opportunity-risk-aware protocol**, including peak neutralization, a valley penalty, and a valley filter, which converts the two scores into the final TopK portfolio.
+
+On both Chinese and US stock markets, experiments show that the proposed task supports more effective stock selection than traditional stock price movement, trend, and return forecasting, and that FinPeak improves return and risk-adjusted performance over strong forecasting baselines across markets.
 
 ---
 
 ## Motivation: The Target–Decision Gap
 
-Cross-sectional stock selection converts daily model scores into a TopK portfolio held over a fixed horizon, so forecast quality directly determines the account's realized return and drawdown. Conventional targets compress the entire holding path into either a discrete direction/trend label or a single exit return:
+Two stocks can have the same five-day return but follow very different paths. One may stay near its entry price while the other rises sharply, falls below entry, and then recovers. Figure 1 shows what each target captures:
 
-- **Movement / trend forecasting (a)** reads only which region the price path ends in (upside, neutral, or downside).
-- **Terminal return forecasting (b)** reads only the final closing price at exit, overlooking both attainable upside along the path and interim drawdowns the account must survive.
-- **Financial Peak–Valley Forecasting (c)** supervises the two close-based intra-window extremes jointly—the **intra-window peak** (reachable upside) and the **intra-window valley** (worst interim downside)—closing the target–decision gap directly at the supervision target.
+- **Movement or trend (a)** classifies the ending price as upside, neutral, or downside.
+- **Terminal return (b)** measures the change from entry to exit.
+- **Financial Peak–Valley Forecasting (c)** uses every daily close in the holding window to measure the highest return and largest loss relative to entry.
 
 <p align="center">
-  <img src="assets/fig1_target_decision_gap.png" width="560" alt="Figure 1: The target-decision gap on one holding-window K-line path">
+  <img src="assets/fig1_target_decision_gap.png" width="600" alt="A price path peaks above entry, falls below it, and recovers by the exit date.">
 </p>
-<p align="center"><em>Figure 1: The target–decision gap on one holding-window K-line path.</em></p>
+<p align="center"><em>Figure 1. The target–decision gap along a single price path.</em></p>
 
 ### Supervision Target Coverage (Table 1)
 
@@ -63,36 +65,43 @@ Cross-sectional stock selection converts daily model scores into a TopK portfoli
 <p align="center">
   <img src="assets/fig2_framework.png" width="880" alt="Figure 2: Overview of FinPeak">
 </p>
-<p align="center"><em>Figure 2: Overview of FinPeak — training with joint pairwise peak–valley ranking losses (left) and backtesting with the explicit opportunity-risk-aware protocol under strict close-to-close evaluation (right).</em></p>
+<p align="center"><em>Figure 2. The shared encoder and two prediction heads learn to rank stocks during training (left). The portfolio protocol combines both scores before each rebalance (right).</em></p>
 
-FinPeak consists of three modular components:
+### Paired peak and valley targets
 
-1. **Paired Close-Based Peak–Valley Targets:** Over an $`H`$-day holding window ($`H = 5`$), writing $`r^{k}_{i,t} = C_{i,t+k}/C_{i,t} - 1`$ for stock $`s_i`$'s $`k`$-day close-to-close return relative to entry close $`C_{i,t}`$, each stock is supervised jointly by its maximum close-to-close gain and worst non-negative interim close-to-close loss:
+For stock $`i`$, let $`C_{i,t}`$ be its closing price on entry day $`t`$. The return after $`k`$ trading days is $`r^{k}_{i,t}=C_{i,t+k}/C_{i,t}-1`$. We define the two targets over the next $`H`$ trading days:
 
 ```math
 \mathrm{peak}_{i,t} = \max_{1 \le k \le H} r^{k}_{i,t}, \qquad \mathrm{down}_{i,t} = \max\!\left(-\min_{1 \le k \le H} r^{k}_{i,t},\, 0\right)
 ```
 
-2. **Shared-Encoder Dual-Head Forecaster:** A compact 1-layer Transformer encoder (4 heads, width 64/128) feeds a shared-hidden two-layer MLP decoder outputting cross-sectional upside ($`s^{\mathrm{up}}`$) and downside ($`s^{\mathrm{dn}}`$) ranking scores, trained jointly via pairwise ranking losses:
+The valley target is zero when every close stays at or above entry. It measures loss from the entry price, whereas portfolio drawdown measures a decline from the running peak of portfolio value.
+
+### Dual-head forecaster
+
+A shared Transformer encoder processes $`L=20`$ trading days of opening, high, low, and closing prices, trading volume, and trading amount for each stock. A two-layer MLP with a shared hidden layer produces upside and downside scores, $`s^{\mathrm{up}}`$ and $`s^{\mathrm{dn}}`$. Both heads learn to rank stocks against each other on the same day:
 
 ```math
 \mathcal{L} = \mathcal{L}_{\mathrm{pair}}\!\big(s^{\mathrm{up}}, \rho(\mathrm{peak})\big) + \lambda_{\mathrm{dn}}\,\mathcal{L}_{\mathrm{pair}}\!\big(s^{\mathrm{dn}}, \rho(\mathrm{down})\big)
 ```
 
-3. **Opportunity-Risk-Aware Protocol:** Converts daily scores $`(s^{\mathrm{up}}, s^{\mathrm{dn}})`$ into the executable portfolio in three explicit steps:
-   - **Peak neutralization:** Regresses $`s^{\mathrm{up}}_{i,t}`$ against trailing 20-day realized volatility $`v_{i,t}`$ to obtain residual $`\varepsilon_{i,t}`$ and blends raw and residual percentile ranks with strength $`\alpha \in [0, 1]`$:
+Here $`\rho`$ computes cross-sectional percentile ranks using double argsort. The pairwise loss compares stocks with distinct rank labels. The downside loss has weight $`\lambda_{\mathrm{dn}}=0.5`$ during training.
+
+### Opportunity-risk-aware protocol
+
+**1. Peak neutralization.** Each day, regress the upside scores on trailing 20-day realized volatility across stocks. Blend the raw scores and regression residuals $`\varepsilon_{i,t}`$ using their cross-sectional percentile ranks $`\mathrm{rank}_t`$ and weight $`\alpha \in [0,1]`$:
 
 ```math
 \tilde{s}^{\mathrm{up}}_{i,t} = (1 - \alpha)\,\mathrm{rank}_t(s^{\mathrm{up}}_{i,t}) + \alpha\,\mathrm{rank}_t(\varepsilon_{i,t})
 ```
 
-   - **Peak–valley utility:** Combines neutralized peak rank and predicted valley rank with selection-time penalty weight $`\lambda \ge 0`$:
+**2. Peak–valley utility.** Subtract a penalty for predicted downside. The selection weight $`\lambda \ge 0`$ is separate from the training weight $`\lambda_{\mathrm{dn}}`$:
 
 ```math
 u_{i,t} = \mathrm{rank}_t(\tilde{s}^{\mathrm{up}}_{i,t}) - \lambda\,\mathrm{rank}_t(s^{\mathrm{dn}}_{i,t})
 ```
 
-   - **Valley filter:** Forms the top $`K_c`$ candidate shortlist $`\mathcal{C}_t = \mathrm{Top}_{K_c}(\tilde{s}^{\mathrm{up}}_{\cdot,t})`$, excludes the highest-downside fraction $`\phi`$, and selects the equal-weight Top $`K`$ portfolio by utility:
+**3. Valley filter.** Shortlist the top $`K_c`$ stocks by neutralized peak score, $`\mathcal{C}_t = \mathrm{Top}_{K_c}(\tilde{s}^{\mathrm{up}}_{\cdot,t})`$. Within this shortlist, remove the fraction $`\phi`$ with the highest downside scores. Select the top $`K`$ remaining stocks by utility and weight them equally:
 
 ```math
 \mathcal{C}^{\phi}_t = \big\{s_i \in \mathcal{C}_t : \mathrm{rank}_{\mathcal{C}_t}(s^{\mathrm{dn}}_{i,t}) \le 1 - \phi\big\}, \qquad \mathcal{P}_t = \mathrm{Top}_{K}\!\big(u_{\cdot,t}\,;\, \mathcal{C}^{\phi}_t\big)
@@ -102,11 +111,18 @@ u_{i,t} = \mathrm{rank}_t(\tilde{s}^{\mathrm{up}}_{i,t}) - \lambda\,\mathrm{rank
 
 ## Experimental Results
 
-All results are averaged over five random seeds on the **2025** out-of-sample test period (2021–2023 train / 2024 validation / 2025 test, $`L = 20`$, $`H = 5`$, equal-weight Top-10 reselected every 5 trading days under strict close-to-close evaluation).
+- **Markets:** CSI300 (100 stocks), NASDAQ100 (80 stocks), and CSI500 (350 stocks).
+- **Data split:** Training on 2021–2023, validation on 2024, and testing on 2025. We standardize features using training statistics only. We select $`(\alpha,\lambda,K_c,\phi)`$ separately for each market by validation Sharpe and hold them fixed during testing.
+- **Model:** One Transformer layer, four attention heads, width 64 or 128, dropout 0.1, and learning rate $`10^{-3}`$.
+- **Evaluation:** We average each metric over five random seeds. The default Top-10 portfolio holds $`K=10`$ equally weighted stocks for $`H=5`$ trading days. The model uses inputs through the close on day $`t`$, and the backtest assumes entry at that same close. Table 5 tests a one-day input lag.
+
+Tables 2 and 4 report annualized return (ARR), annualized volatility (AVol), and absolute maximum drawdown (|MDD|) in percent, plus Sharpe (Sh.) and Calmar (Cal.) ratios. Arrows indicate the preferred direction. **Bold** and *italics* mark the best and second-best values in each column.
 
 ### 1. Main Comparison (Table 2)
 
-> On NASDAQ100, **all** methods apply the same symmetric causal volatility-target overlay ($`\sigma_{\mathrm{tgt}} = 0.20`$). Without overlay on NASDAQ100, FinPeak achieves ARR **92.7%**, AVol 40.9%, |MDD| 32.8%, Sharpe **1.81**, and Calmar **2.85**. **Bold** / *italic* mark best / second-best.
+The ten baselines predict the five-day terminal return from the same six features. FinPeak has the highest ARR, Sharpe, and Calmar in all three markets, though some baselines have lower volatility or smaller drawdowns.
+
+**NASDAQ100:** For this market only, Table 2 applies the same causal volatility-target overlay ($`\sigma_{\mathrm{tgt}}=0.20`$) to all methods. Compared with the unadjusted FinPeak results in Table 4, the overlay reduces annualized return from 92.7% to 57.0% and maximum drawdown from 32.8% to 16.8%, while increasing Sharpe from 1.81 to 2.08.
 
 | Method | CSI300 ARR↑ | CSI300 AVol↓ | CSI300 \|MDD\|↓ | CSI300 Sh.↑ | CSI300 Cal.↑ | NASDAQ100 ARR↑ | NASDAQ100 AVol↓ | NASDAQ100 \|MDD\|↓ | NASDAQ100 Sh.↑ | NASDAQ100 Cal.↑ | CSI500 ARR↑ | CSI500 AVol↓ | CSI500 \|MDD\|↓ | CSI500 Sh.↑ | CSI500 Cal.↑ |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -125,9 +141,11 @@ All results are averaged over five random seeds on the **2025** out-of-sample te
 <p align="center">
   <img src="assets/fig3_backtest_curves.png" width="880" alt="Figure 3: 2025 backtest cumulative return and drawdown curves">
 </p>
-<p align="center"><em>Figure 3: Backtest cumulative return and drawdown curves on the 2025 test period across CSI300, NASDAQ100, and CSI500.</em></p>
+<p align="center"><em>Figure 3. Cumulative return (top) and drawdown from the running portfolio peak (bottom) in 2025 for (a) CSI300, (b) NASDAQ100, and (c) CSI500. Market denotes the equal-weight benchmark.</em></p>
 
 ### 2. Direct Score Ranking Quality (Table 3)
+
+We evaluate daily stock rankings **before portfolio selection**. For the peak target, the dual-head model improves RankIC over the single-head model in all three markets. On CSI500, the single-head model has slightly higher precision at 10 (0.56 vs. 0.55). Higher values are better for all four metrics. **Bold** marks the better score in each pair.
 
 | Target | Model | CSI300 IC | CSI300 RankIC | CSI300 ICIR | CSI300 P@10 | NASDAQ100 IC | NASDAQ100 RankIC | NASDAQ100 ICIR | NASDAQ100 P@10 | CSI500 IC | CSI500 RankIC | CSI500 ICIR | CSI500 P@10 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -140,34 +158,42 @@ All results are averaged over five random seeds on the **2025** out-of-sample te
 
 ### 3. Target & Protocol Ablation (Table 4 & Figure 4)
 
-| Variant (No-Overlay Top-10) | CSI300 ARR↑ | CSI300 \|MDD\|↓ | CSI300 Sh.↑ | CSI300 Cal.↑ | NASDAQ100 ARR↑ | NASDAQ100 \|MDD\|↓ | NASDAQ100 Sh.↑ | NASDAQ100 Cal.↑ | CSI500 ARR↑ | CSI500 \|MDD\|↓ | CSI500 Sh.↑ | CSI500 Cal.↑ |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| T+5 terminal return | 6.3 | 9.9 | 0.57 | 0.87 | 30.7 | 23.3 | 1.08 | 1.44 | 14.7 | **7.5** | 1.15 | 1.95 |
-| T+1 return (daily) | 11.4 | **7.5** | 0.99 | 1.72 | 28.6 | **19.0** | 1.09 | 1.52 | 12.0 | 12.8 | 0.90 | 1.22 |
-| T+5 terminal direction | 21.6 | *9.1* | *1.34* | **2.59** | 46.4 | *23.0* | *1.47* | *2.32* | 19.3 | *10.0* | 1.14 | 1.98 |
-| Single-head peak | **35.6** | 21.9 | 1.11 | 1.63 | *65.6* | 32.3 | 1.35 | 2.04 | *46.1* | 26.4 | 1.07 | 1.72 |
-| Return + volatility | 21.4 | 10.8 | 1.16 | 1.96 | 51.0 | 25.3 | 1.46 | 2.00 | 35.5 | 18.5 | *1.24* | *2.05* |
-| **FinPeak** | *33.2* | 12.9 | **1.54** | *2.58* | **92.7** | 32.8 | **1.81** | **2.85** | **48.6** | 14.8 | **1.64** | **4.01** |
+Table 4 compares six targets using the same backbone and **no volatility overlay**. Only the T+1 return variant rebalances daily. FinPeak has the highest Sharpe in all three markets. On CSI300, single-head peak has higher ARR (35.6% vs. 33.2%) but also a larger maximum drawdown (21.9% vs. 12.9%).
+
+| Variant | CSI300 ARR↑ | CSI300 AVol↓ | CSI300 \|MDD\|↓ | CSI300 Sh.↑ | CSI300 Cal.↑ | NASDAQ100 ARR↑ | NASDAQ100 AVol↓ | NASDAQ100 \|MDD\|↓ | NASDAQ100 Sh.↑ | NASDAQ100 Cal.↑ | CSI500 ARR↑ | CSI500 AVol↓ | CSI500 \|MDD\|↓ | CSI500 Sh.↑ | CSI500 Cal.↑ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| T+5 terminal return | 6.3 | *12.4* | 9.9 | 0.57 | 0.87 | 30.7 | *28.1* | 23.3 | 1.08 | 1.44 | 14.7 | **12.7** | **7.5** | 1.15 | 1.95 |
+| T+1 return (daily) | 11.4 | **12.0** | **7.5** | 0.99 | 1.72 | 28.6 | **25.4** | **19.0** | 1.09 | 1.52 | 12.0 | *14.5* | 12.8 | 0.90 | 1.22 |
+| T+5 terminal direction | 21.6 | 15.3 | *9.1* | *1.34* | **2.59** | 46.4 | 29.3 | *23.0* | *1.47* | *2.32* | 19.3 | 16.4 | *10.0* | 1.14 | 1.98 |
+| Single-head peak | **35.6** | 32.1 | 21.9 | 1.11 | 1.63 | *65.6* | 44.6 | 32.3 | 1.35 | 2.04 | *46.1* | 42.4 | 26.4 | 1.07 | 1.72 |
+| Return + volatility | 21.4 | 17.6 | 10.8 | 1.16 | 1.96 | 51.0 | 31.5 | 25.3 | 1.46 | 2.00 | 35.5 | 29.0 | 18.5 | *1.24* | *2.05* |
+| **FinPeak** | *33.2* | 19.9 | 12.9 | **1.54** | *2.58* | **92.7** | 40.9 | 32.8 | **1.81** | **2.85** | **48.6** | 25.8 | 14.8 | **1.64** | **4.01** |
 
 <p align="center">
   <img src="assets/fig4_protocol_ablation.png" width="880" alt="Figure 4: Protocol ablation across the three markets">
 </p>
-<p align="center"><em>Figure 4: Protocol ablation across CSI300, NASDAQ100, and CSI500, removing peak neutralization, valley penalty, and valley filter one at a time.</em></p>
+<p align="center"><em>Figure 4. Each panel compares the full protocol with one component removed: (a) peak neutralization, (b) valley penalty, or (c) valley filter. Percentages show the relative Calmar gain from including that component.</em></p>
 
 ### 4. Paired Robustness Checks in Sharpe (Table 5)
 
+G1 charges a 0.1% commission plus a 5 bps half-spread per side. G2 uses inputs through the previous close. G3 compares supervision targets without the selection protocol. G4 tests how ranks handle ties. G5 compares FinPeak with the direction classifier DTML. G2, G3, and G5 use no volatility overlay. **Bold** marks the higher Sharpe in each pair.
+
 | Group | Setting / Method | CSI300 | NASDAQ100 | CSI500 |
 |:---:|---|---:|---:|---:|
-| **G1** | Fee + 5 bps half-spread: **FinPeak** | **1.37** | **1.92** | **1.44** |
-| | Fee + 5 bps half-spread: PatchTST | 0.79 | 1.24 | 0.96 |
+| **G1** | Fee + spread: **FinPeak** | **1.37** | **1.92** | **1.44** |
+| | Fee + spread: PatchTST | 0.79 | 1.24 | 0.96 |
 | **G2** | 1-day input lag: **FinPeak** | **1.41** | **1.66** | **1.49** |
 | | 1-day input lag: PatchTST | 0.85 | 1.31 | 1.03 |
 | **G3** | No protocol: **FPVF** | **1.06** | **1.58** | **1.27** |
 | | No protocol: T+5 return | 0.57 | 1.08 | 1.15 |
 | **G4** | Tie rule: Avg. ranks | 1.51 | 2.03 | 1.60 |
 | | Tie rule: **Double-argsort** | **1.54** | **2.08** | **1.64** |
-| **G5** | Direction: **FinPeak** | **1.54** | **1.81** | **1.64** |
-| | Direction: DTML | 1.12 | 1.38 | 1.21 |
+| **G5** | **FinPeak** | **1.54** | **1.81** | **1.64** |
+| | DTML (direction) | 1.12 | 1.38 | 1.21 |
+
+### Limitations
+
+FinPeak ranks stocks by the magnitude of the peak and valley over a fixed horizon. It does not predict the timing or order of these extremes or track multiple local peaks and valleys. The two heads interact only through a shared representation, and the portfolio uses fixed selection rules and equal weights.
 
 ---
 
@@ -183,6 +209,12 @@ If you find **FinPeak** helpful for your research, please consider citing our pa
   year      = {2027}
 }
 ```
+
+---
+
+## Acknowledgments
+
+This work was supported by the National Natural Science Foundation of China (Grant No. 62472317) and the Fundamental Research Funds for the Central Universities. The computational experiments on open-source data presented in this paper were supported by the Tongji University Intelligent Computing Center.
 
 ---
 
